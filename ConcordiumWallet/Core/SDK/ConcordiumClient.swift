@@ -118,44 +118,6 @@ extension ConcordiumClient {
 }
 
 ///
-/// Wallet Connect Sign Logic
-///
-///
-@MainActor
-extension ConcordiumClient {    
-    func proveStatements(
-        statements: [AtomicIdentityStatement],
-        seedPhrase: String,
-        account: AccountEntity
-    ) async throws -> IdentityProof {
-        let walletSeed = try Helper.decodeSeed(seedPhrase, ConcordiumClient.network)
-        let cryptoParams = try await nodeClient.cryptographicParameters(block: .lastFinal)
-        let credentialIndices = AccountCredentialSeedIndexes(
-            identity: IdentitySeedIndexes(
-                providerID: IdentityProviderID(account.identity?.identityProvider?.ipInfo?.ipIdentity ?? 0),
-                index: IdentityIndex(account.identity?.index ?? 0)),
-            counter: CredentialCounter(account.identityEntity?.accountsCreated ?? 0)
-        )
-        
-
-        //TODO: - handle legacy file-based account
-        guard let identityObjectApp = account.identityEntity?.seedIdentityObject else { throw GeneralAppError.somethingWentWrong }
-        
-        guard let data = try identityObjectApp.json().data(using: .utf8) else { throw GeneralAppError.somethingWentWrong }
-        
-        let identityObject = try JSONDecoder().decode(Concordium.IdentityObject.self, from: data)
-        return IdentityProof(proofs: try IdentityStatement(statements: statements)
-            .prove(
-                wallet: walletSeed,
-                global: cryptoParams,
-                credentialIndices: credentialIndices,
-                identityObject: identityObject,
-                challenge: Data()
-            ).value.proofs)
-    }
-}
-
-///
 /// CIS-2 Token
 ///
 extension ConcordiumClient: ConcordiumClientProtocol {

@@ -438,12 +438,7 @@ final class VerifiablePresentationV1RequestModel: ObservableObject, SessionReque
     }
     
     private func accountCredentialId() throws -> Bytes {
-        guard let credential = account.credential,
-              let credIdString = credential.value.credential.contents.dictionary["credId"] as? String,
-              let credIdData = Data(hexString: credIdString) else {
-            throw SessionRequstError.generic("Missing account credential registration id")
-        }
-        return Bytes(credIdData)
+        Bytes(try account.credentialRegistrationId())
     }
     
     private func createIdentityProofInput(

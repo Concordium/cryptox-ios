@@ -1,8 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed:
+- WalletConnect proof requests now prove for the connected account instead of a fixed account (usually the first).
+- Fixed a possible crash when approving a WalletConnect connection with no account selected.
 
-## [Unreleased 3.5.3]
+## [Released 3.5.3]
 ### Fixed:
 - Rectify issue where accepting T&Cs was not persisted, continuing to block wallet import.
 

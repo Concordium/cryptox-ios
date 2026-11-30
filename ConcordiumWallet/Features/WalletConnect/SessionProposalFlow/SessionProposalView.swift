@@ -151,7 +151,12 @@ final class SessionProposalViewModel: ObservableObject {
             return
         }
         
-        let supportedAccounts: [Account] = [Account(blockchain: currentChainBlockchain, address: selectedAccount?.address ?? "")!]
+        guard let address = selectedAccount?.address,
+              let account = Account(blockchain: currentChainBlockchain, address: address) else {
+            logger.debugLog("wc: Cannot approve - no valid selected account")
+            return
+        }
+        let supportedAccounts: [Account] = [account]
         let finalRedirectURL = redirectURL ?? sessionProposal.proposer.redirect?.universal
 
         do {
@@ -319,8 +324,8 @@ struct SessionProposalView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(AllowButtonStyle(disabled: viewModel.selectedAccount == nil))
-                        .opacity(viewModel.isAllowButtonDisabled ? 0.7 : 1.0)
-                        .disabled(viewModel.isAllowButtonDisabled)
+                        .opacity(viewModel.isAllowButtonDisabled || viewModel.selectedAccount == nil ? 0.7 : 1.0)
+                        .disabled(viewModel.isAllowButtonDisabled || viewModel.selectedAccount == nil)
                     }
                     .padding(.top, 25)
                     .padding(.bottom, 24)
