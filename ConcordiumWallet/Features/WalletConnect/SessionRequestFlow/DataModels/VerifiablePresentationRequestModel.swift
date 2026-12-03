@@ -43,7 +43,7 @@ final class VerifiablePresentationRequestModel: ObservableObject, SessionRequest
     private let sessionRequest: Request
     private let passwordDelegate: RequestPasswordDelegate
     private let concordiumClient: ConcordiumClient
-    private let identitiesService: SeedIdentitiesService
+    private let storageManager: StorageManagerProtocol
 
     private var verifiablePresentationBuilder: VerifiablePresentationBuilder
 
@@ -55,7 +55,7 @@ final class VerifiablePresentationRequestModel: ObservableObject, SessionRequest
         mobileWallet: MobileWalletProtocol,
         passwordDelegate: RequestPasswordDelegate,
         concordiumClient: ConcordiumClient,
-        identitiesService: SeedIdentitiesService
+        storageManager: StorageManagerProtocol
     ) {
         self.sessionRequest = sessionRequest
         self.payload = payload
@@ -64,7 +64,7 @@ final class VerifiablePresentationRequestModel: ObservableObject, SessionRequest
         self.mobileWallet = mobileWallet
         self.passwordDelegate = passwordDelegate
         self.credentialStatements = payload.credentialStatements
-        self.identitiesService = identitiesService
+        self.storageManager = storageManager
         self.concordiumClient = concordiumClient
 
         self.verifiablePresentationBuilder = VerifiablePresentationBuilder(
@@ -136,30 +136,27 @@ final class VerifiablePresentationRequestModel: ObservableObject, SessionRequest
         }
 
         let pass = try await passwordDelegate.requestUserPassword(keychain: KeychainWrapper())
-        let phrase = try await identitiesService.mobileWallet.getRecoveryPhrase(pwHash: pass)
-        let seed = phrase.joined(separator: " ")
-
-        let walletSeed = try Helper.decodeSeed(seed, ConcordiumClient.network)
         let cryptoParams = try await concordiumClient.nodeClient.cryptographicParameters(block: .lastFinal)
-        let credentialIndices = AccountCredentialSeedIndexes(
-            identity: IdentitySeedIndexes(
-                providerID: IdentityProviderID(account.identity?.identityProvider?.ipInfo?.ipIdentity ?? 0),
-                index: IdentityIndex(account.identity?.index ?? 0)),
-            counter: CredentialCounter(account.identityEntity?.accountsCreated ?? 0)
-        )
 
         guard let identityObjectApp = account.identityEntity?.seedIdentityObject else { throw GeneralAppError.somethingWentWrong }
         guard let data = try identityObjectApp.json().data(using: .utf8) else { throw GeneralAppError.somethingWentWrong }
+        guard let ipIdentity = account.identityEntity?.identityProvider?.ipInfo?.ipIdentity else { throw GeneralAppError.somethingWentWrong }
 
         let identityObject = try JSONDecoder().decode(Concordium.IdentityObject.self, from: data)
 
-        try verifiablePresentationBuilder
-            .verify(statements(),
-                    for: identityObject.attributeList.chosenAttributes,
-                    wallet: walletSeed,
-                    credIndices: credentialIndices,
-                    global: cryptoParams
-            )
+        // Prove using the session account's own stored credential (credId + commitment randomness),
+        // rather than deriving it from seed indices, which previously used the identity's
+        // `accountsCreated` as the credential counter and so proved for the wrong account.
+        let result = try verifiablePresentationBuilder.verify(
+            statements(),
+            values: identityObject.attributeList.chosenAttributes,
+            randomness: account.attributeCommitmentRandomness(storageManager: storageManager, pwHash: pass),
+            credId: CredentialRegistrationID(account.credentialRegistrationId()),
+            issuer: UInt32(ipIdentity)
+        )
+        if case .failure = result {
+            throw SessionRequstError.generic("Statements cannot be proven for this account")
+        }
 
         let finalized: VerifiablePresentation = try verifiablePresentationBuilder.finalize(global: cryptoParams)
         let wrapped = try VerifiableJSON(verifiablePresentationJson: finalized).wrappedAsDictionary()
@@ -359,5 +356,34 @@ enum ISO3166CountryCodes {
     static func countryName(for code: String) -> String {
         let locale = Locale.current
         return locale.localizedString(forRegionCode: code) ?? code
+    }
+}
+
+// MARK: - Account credential data for proofs
+
+extension AccountEntity {
+    /// The credential registration ID (credId) of this account's own credential, as stored when the account was created.
+    func credentialRegistrationId() throws -> Data {
+        guard let credential = credential,
+              let credIdString = credential.value.credential.contents.dictionary["credId"] as? String,
+              let credIdData = Data(hexString: credIdString) else {
+            throw SessionRequstError.generic("Missing account credential registration id")
+        }
+        return credIdData
+    }
+
+    /// The decrypted attribute commitment randomness of this account's own credential.
+    func attributeCommitmentRandomness(storageManager: StorageManagerProtocol, pwHash: String) throws -> [AttributeTag: Data] {
+        guard let commitmentsRandomnessKey = encryptedCommitmentsRandomness else {
+            throw SessionRequstError.generic("Account has no commitments randomness")
+        }
+        let commitmentsRandomness = try storageManager.getCommitmentsRandomness(key: commitmentsRandomnessKey, pwHash: pwHash).get()
+
+        var attributeRandomness: [AttributeTag: Data] = [:]
+        for (key, hexString) in commitmentsRandomness.attributesRand {
+            guard let attributeTag = AttributeTag(key), let randomnessData = Data(hex: hexString) else { continue }
+            attributeRandomness[attributeTag] = randomnessData
+        }
+        return attributeRandomness
     }
 }

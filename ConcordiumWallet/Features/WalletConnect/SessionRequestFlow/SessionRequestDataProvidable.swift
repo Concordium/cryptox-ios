@@ -80,7 +80,7 @@ final class SessionRequestDataModelProvider {
                     mobileWallet: mobileWallet,
                     passwordDelegate: passwordDelegate,
                     concordiumClient: concordiumClient,
-                    identitiesService: identitiesService
+                    storageManager: storageManager
                 )
             case .verifiablePresentationV1(let requestV1):
                 return VerifiablePresentationV1RequestModel(
