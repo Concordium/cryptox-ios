@@ -402,7 +402,7 @@ class MobileWallet: MobileWalletProtocol {
             try storageManager.updatePrivateAccountDataPasscode(for: account, accountData: privateAccountKeys, pwHash: newPwHash).get()
             
             if let commitmentsRandomness = try? getCommitmentsRandomness(for: account, pwHash: oldPwHash).get() {
-                try? storageManager.updateCommitmentsRandomnessPasscode(for: account, commitmentsRandomness: commitmentsRandomness, pwHash: oldPwHash).get()
+                try? storageManager.updateCommitmentsRandomnessPasscode(for: account, commitmentsRandomness: commitmentsRandomness, pwHash: newPwHash).get()
             }
 
             if let privateIdKey = account.identity?.encryptedPrivateIdObjectData {
