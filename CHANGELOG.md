@@ -4,6 +4,7 @@
 ### Fixed:
 - WalletConnect proof requests now prove for the connected account instead of a fixed account (usually the first).
 - Fixed a possible crash when approving a WalletConnect connection with no account selected.
+- Changing the passcode no longer leaves account proof data locked with the old passcode, which made later proof requests fail.
 
 ## [Released 3.5.3]
 ### Fixed:
